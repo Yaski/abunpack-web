@@ -1,0 +1,10 @@
+# The page opens big Addressables bundles: a 32-bit module may use up to 4 GB, and the default
+# floor makes the heap grow in many small steps right when a large set is being parsed. The stack is
+# raised too: the serialized-file reader recurses through nested structures, and a 1 MB stack
+# overflows on deep documents.
+[target.wasm32-unknown-unknown]
+rustflags = [
+  "-C", "link-arg=--initial-memory=268435456",
+  "-C", "link-arg=--max-memory=4294967296",
+  "-C", "link-arg=-zstack-size=16777216",
+]

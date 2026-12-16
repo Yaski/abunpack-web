@@ -1,0 +1,4 @@
+[submodule "unbound"]
+	path = unbound
+	url = https://github.com/ShayperCool/unbound.git
+	ignore = dirty

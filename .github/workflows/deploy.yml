@@ -1,0 +1,87 @@
+# Builds the WebAssembly module and the page, then publishes web/dist with GitHub Pages.
+#
+# One-time setup in the repository: Settings -> Pages -> Build and deployment -> Source:
+# "GitHub Actions". The site is then at https://<owner>.github.io/<repository>/.
+#
+# Unbound is not cloned as a submodule: its tree is several gigabytes of Unity test projects, and
+# only two crates are compiled here, so the pinned commit is fetched without blobs and sparse-checked
+# out to those crates (a few megabytes).
+
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Unbound sources at the pinned commit
+        run: |
+          sha=$(git rev-parse HEAD:unbound)
+          git init -q unbound
+          git -C unbound remote add origin https://github.com/ShayperCool/unbound.git
+          git -C unbound sparse-checkout init --cone
+          git -C unbound sparse-checkout set crates/unbound-bundle crates/unbound-yaml
+          git -C unbound fetch --filter=blob:none --depth 1 origin "$sha"
+          git -C unbound checkout -q FETCH_HEAD
+          echo "unbound: $(git -C unbound rev-parse --short HEAD), $(du -sh unbound | cut -f1)"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: wasm
+
+      - name: wasm-bindgen-cli, the version Cargo.lock pins
+        run: |
+          version=$(node -e "const m = require('node:fs').readFileSync('Cargo.lock', 'utf8').match(/name = \"wasm-bindgen\"\nversion = \"([^\"]+)\"/); if (!m) process.exit(1); process.stdout.write(m[1])")
+          curl -sSfL "https://github.com/rustwasm/wasm-bindgen/releases/download/${version}/wasm-bindgen-${version}-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/wasm-bindgen-${version}-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+
+      - name: Apply the Unbound edits
+        run: node tools/unbound_changes.mjs --apply
+
+      - name: Build the page
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

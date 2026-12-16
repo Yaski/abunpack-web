@@ -1,0 +1,18 @@
+# Build output.
+/target/
+web/node_modules/
+web/dist/
+web/wasm/
+
+# Sample bundles used while taking screenshots or testing by hand: never committed.
+web/public/samples/
+
+# The Unbound checkout is a submodule: its sources are not part of this repository.
+# (Git manages `unbound/` itself; nothing to ignore.)
+
+# Local samples used while developing: never committed.
+/samples/
+
+*.log
+Thumbs.db
+.DS_Store

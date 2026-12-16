@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>abunpack — AssetBundle viewer</title>
+    <!-- The mark from the toolbar, inline: a page opened from any path needs no extra request. -->
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%233b82f6'/%3E%3Ctext x='32' y='44' font-family='Segoe UI,Helvetica,Arial,sans-serif' font-size='30' font-weight='600' fill='%23fff' text-anchor='middle'%3Eab%3C/text%3E%3C/svg%3E"
+    />
+    <!--
+      abunpack-web — MIT (see LICENSE in the repository root). Third-party notices: three.js
+      (MIT, https://threejs.org), wasm-bindgen/js-sys (MIT or Apache-2.0), the Unbound readers
+      (MIT, https://github.com/ShayperCool/unbound). The full list is in THIRD-PARTY.md.
+    -->
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <header class="toolbar">
+      <div class="brand">
+        <span class="mark">ab</span>
+        <span class="name">abunpack</span>
+        <span class="tag">web</span>
+      </div>
+      <button id="open" class="primary" type="button">Load bundles…</button>
+      <button id="close" class="ghost" type="button" disabled>Close</button>
+      <div class="toolbar-title">
+        <span id="toolbar-name"></span>
+        <span id="toolbar-type" class="type"></span>
+        <div id="catalog-tools" class="catalog-tools">
+          <div class="search">
+            <input id="search" class="search-input" type="search" placeholder="Filter by name" aria-label="Filter by name" />
+            <button id="search-clear" class="search-clear" type="button" aria-label="Clear the name filter" hidden>×</button>
+          </div>
+          <details id="filter" class="filter">
+            <summary class="filter-summary"><span id="filter-summary">All types</span></summary>
+            <div id="filter-menu" class="filter-menu"></div>
+          </details>
+          <div class="sort-box">
+            <select id="sort" class="sort" aria-label="Sort by"></select>
+            <button id="sort-dir" class="sort-dir" type="button" aria-label="Sort direction">↓</button>
+          </div>
+          <div id="views" class="views" role="group" aria-label="Layout"></div>
+        </div>
+      </div>
+      <div class="status-wrap">
+        <div id="status" class="status">No bundles loaded</div>
+        <div id="progress" class="progress" hidden>
+          <div id="progress-bar" class="progress-bar"></div>
+        </div>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="tree-panel">
+        <div class="panel-head">Bundles</div>
+        <div id="tree" class="tree" aria-label="Bundle tree">
+          <p class="empty">Choose bundle files to see their tree</p>
+        </div>
+      </aside>
+
+      <main id="main" class="main">
+        <section id="catalog" class="catalog-panel">
+          <div class="catalog-head">
+            <h2 id="catalog-title">All assets</h2>
+            <span id="catalog-count" class="catalog-count"></span>
+          </div>
+          <div id="catalog-grid" class="catalog">
+            <p class="empty">Assets from the loaded bundles will appear here</p>
+          </div>
+        </section>
+
+        <section id="detail" class="detail" hidden>
+          <div class="detail-head">
+            <div class="detail-left">
+              <button id="back" class="back" type="button">← all assets</button>
+            </div>
+            <div id="detail-controls" class="detail-controls"></div>
+            <span id="detail-summary" class="summary"></span>
+          </div>
+          <div id="detail-body" class="detail-body"></div>
+          <div id="detail-help" class="detail-help"></div>
+        </section>
+      </main>
+    </div>
+
+    <div id="dialog" class="modal" hidden>
+      <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+        <h2 id="dialog-title">Open bundles</h2>
+        <div id="drop" class="drop-zone">
+          <div class="drop-icon">↓</div>
+          <div class="drop-title">Drop AssetBundle files here</div>
+          <div class="drop-sub">
+            or
+            <label class="link">choose files<input id="files" class="sr-only" type="file" multiple /></label>
+          </div>
+        </div>
+        <ul id="chosen" class="chosen"></ul>
+        <div id="dialog-progress" class="dialog-progress" hidden>
+          <div class="dialog-progress-track">
+            <div id="dialog-progress-bar"></div>
+          </div>
+          <span id="dialog-progress-text" class="dialog-progress-text"></span>
+        </div>
+        <div class="modal-actions">
+          <span id="dialog-status" class="modal-status"></span>
+          <button id="cancel" class="ghost" type="button">Cancel</button>
+          <button id="start" class="primary" type="button" disabled>Open</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

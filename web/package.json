@@ -1,0 +1,23 @@
+{
+  "name": "abunpack-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Browser viewer for Unity AssetBundles: the page that loads a bundle set and draws its models, textures, audio and text",
+  "scripts": {
+    "build:wasm": "node ../tools/build-wasm.mjs",
+    "predev": "npm run build:wasm",
+    "dev": "vite",
+    "prebuild": "npm run build:wasm",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.170.0",
+    "typescript": "^5.6.3",
+    "vite": "^6.0.3"
+  }
+}

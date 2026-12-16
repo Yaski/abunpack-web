@@ -1,0 +1,22 @@
+[package]
+name = "abunpack-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "A browser viewer for Unity AssetBundles: the WebAssembly session behind the page"
+
+[lib]
+name = "abunpack_web"
+# The page loads the module; nothing here runs on a native target.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow = "1"
+serde_json = "1"
+wasm-bindgen = "0.2"
+js-sys = "0.3"
+
+# The UnityFS / SerializedFile readers come from Unbound, checked out as the `unbound/`
+# submodule: this crate holds only what the browser needs on top of them.
+unbound-bundle = { path = "../../unbound/crates/unbound-bundle" }
+unbound-yaml = { path = "../../unbound/crates/unbound-yaml" }

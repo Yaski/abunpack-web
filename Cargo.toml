@@ -1,0 +1,16 @@
+[workspace]
+members = ["crates/abunpack-web"]
+# `unbound/` is a submodule with its own workspace: Cargo must not try to adopt it.
+exclude = ["unbound"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[profile.release]
+# One module, read once by one page: link-time optimisation is worth the build minutes, and the
+# code is decompression-bound rather than size-bound.
+lto = "thin"
+codegen-units = 1
