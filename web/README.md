@@ -14,7 +14,7 @@ web/
   src/worker.ts        the wasm Session, transferred buffers, progress messages
   src/previews.ts      the sequential preview queue and its pool
   src/texture-view.ts  2D/zoom/pan, mips, layers, cube, HDR exposure
-  src/scene-view.ts    Three.js orbit view, geometry, skins, clip controls
+  src/scene-view.ts    Three.js orbit view, geometry, skins, clip controls, LOD slider
   src/scene-package.ts the scene package (JSON + buffer) → Three.js objects
   src/audio-view.ts    WAV playback, loop, honest codec refusal
   src/styles.css       the theme
@@ -53,7 +53,7 @@ openspec/
     asset-catalog/            loading a set, tree, catalog, filtering, kinds
     preview-pipeline/         visible-only previews, queue, pool, eviction
     texture-viewer/           mips, cubemap, arrays/layers, HDR with exposure
-    scene-viewer/             Three.js, materials, skins, animations with controls
+    scene-viewer/             Three.js, materials, skins, LOD slider, animations with controls
     audio-player/             WAV (PCM/ADPCM), looping, honest refusal for Vorbis
     text-and-binary-viewer/   selectable text, binary assets are not read
   changes/                    in-flight changes (none at the moment)

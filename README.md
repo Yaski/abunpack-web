@@ -15,7 +15,8 @@ the tab's memory.
 - **A set, not a file.** Several bundles open together and `bundle:CAB-…` references resolve across
   them, so a prefab brings its materials and textures even when they live in another bundle.
 - **Models** — Three.js orbit view, camera framed by the content, grid and axes, node lines and
-  origin crosses, skins, and an animation panel with a clip list, scrubber and playback.
+  origin crosses, skins, a LOD level slider for `LODGroup` hierarchies, and an animation panel with a
+  clip list, scrubber and playback.
 - **Textures** — a small mip first, then sharpening; wheel zoom and pan; a mip slider; smooth/texel
   toggle; cubemaps with a face row; arrays and 3D textures with a slice slider; HDR/float with
   exposure and tone mapping.
@@ -24,7 +25,8 @@ the tab's memory.
 - **Text and binary** — a selectable monospaced view for text assets, name and size for anything
   else; binary assets are never decoded just to be listed.
 - **A catalog that does not block** — visible cards only, computed one at a time in the background,
-  with filtering, sorting and four layouts (large, medium, list, table).
+  with filtering, sorting and four layouts (large, medium, list, table). Cards label a `Mesh` asset
+  as Mesh and a root `GameObject` model as Model.
 
 ## Screenshots
 

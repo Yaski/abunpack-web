@@ -2,9 +2,10 @@
 //!
 //! A package holds the node hierarchy of a prefab or scene root, the meshes (positions, normals,
 //! tangents, colours, the first UV set, skin joints and weights, indices), the materials with their
-//! texture images as RGBA8, the skins with their inverse bind matrices, and the generic animation
-//! clips with their keys. Nothing is written to disk and nothing is glTF: the page reads the offsets
-//! and builds `BufferGeometry`, `DataTexture`, `Skeleton` and `AnimationClip` directly.
+//! texture images as RGBA8, the skins with their inverse bind matrices, the generic animation
+//! clips with their keys, and the LOD groups mapping levels to renderer nodes. Nothing is written
+//! to disk and nothing is glTF: the page reads the offsets and builds `BufferGeometry`,
+//! `DataTexture`, `Skeleton` and `AnimationClip` directly.
 //!
 //! Coordinates are already in the page's right-handed frame (see [`crate::mesh`]): positions and
 //! normals mirrored through Z, rotations mirrored, triangle winding reversed here. UVs keep Unity's
@@ -107,6 +108,7 @@ fn build_model(
 
     let mut builder = Builder::new(world, mode);
     let root_node = builder.node(file, transform, None)?;
+    builder.resolve_lods();
     let root_path = builder.paths.get(&root_node).cloned().unwrap_or_default();
     // The clips a model's components name, then every clip of the same file (a scene owns its
     // clips even when no component names them).
@@ -167,6 +169,17 @@ fn transform_of<'a>(
     None
 }
 
+struct PendingLodLevel {
+    height: f32,
+    renderers: Vec<Reference>,
+}
+
+struct PendingLod {
+    node: usize,
+    file: String,
+    levels: Vec<PendingLodLevel>,
+}
+
 struct Builder<'a> {
     world: &'a World,
     mode: Mode,
@@ -175,6 +188,12 @@ struct Builder<'a> {
     node_index: HashMap<(String, i64), usize>,
     /// The hierarchy path of every node, for animation binding lookup.
     paths: HashMap<usize, String>,
+    /// Renderer component `(file, path id)` -> the node whose GameObject owns it.
+    renderer_nodes: HashMap<(String, i64), usize>,
+    /// LODGroup components found while traversing; resolved once every node exists.
+    pending_lods: Vec<PendingLod>,
+    /// Resolved LOD groups in the finished package.
+    lods: Vec<J>,
     meshes: Vec<J>,
     mesh_cache: HashMap<(String, i64, bool), usize>,
     images: Vec<J>,
@@ -275,6 +294,9 @@ impl<'a> Builder<'a> {
             nodes: Vec::new(),
             node_index: HashMap::new(),
             paths: HashMap::new(),
+            renderer_nodes: HashMap::new(),
+            pending_lods: Vec::new(),
+            lods: Vec::new(),
             meshes: Vec::new(),
             mesh_cache: HashMap::new(),
             images: Vec::new(),
@@ -338,6 +360,7 @@ impl<'a> Builder<'a> {
             "images": self.images,
             "skins": self.skins,
             "animations": self.animations,
+            "lods": self.lods,
             "errors": self.errors,
         });
         Package {
@@ -578,8 +601,41 @@ impl<'a> Builder<'a> {
                     };
                     filter = Some((mesh_file, mesh_reference.id, mesh_doc));
                 }
-                23 => mesh_renderer = Some(doc),
-                137 => skinned = Some(doc),
+                23 => {
+                    self.renderer_nodes
+                        .insert((component_file.clone(), doc.file_id), node);
+                    mesh_renderer = Some(doc);
+                }
+                137 => {
+                    self.renderer_nodes
+                        .insert((component_file.clone(), doc.file_id), node);
+                    skinned = Some(doc);
+                }
+                205 => {
+                    let levels = doc
+                        .body
+                        .get("m_LODs")
+                        .and_then(Value::as_seq)
+                        .unwrap_or_default()
+                        .iter()
+                        .map(|level| PendingLodLevel {
+                            height: float_of(level, "screenRelativeHeight"),
+                            renderers: level
+                                .get("renderers")
+                                .and_then(Value::as_seq)
+                                .unwrap_or_default()
+                                .iter()
+                                .filter_map(|entry| entry.get("renderer").and_then(Reference::of))
+                                .filter(|reference| !reference.is_null())
+                                .collect(),
+                        })
+                        .collect();
+                    self.pending_lods.push(PendingLod {
+                        node,
+                        file: component_file.clone(),
+                        levels,
+                    });
+                }
                 // Animation: the clips it names are what the viewer can play.
                 111 => {
                     for key in ["m_Animation", "m_Animations"] {
@@ -679,6 +735,41 @@ impl<'a> Builder<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Resolves each LODGroup's renderer references into node indices now that the whole
+    /// hierarchy has been visited. Levels keep Unity's order: index 0 is the highest detail.
+    fn resolve_lods(&mut self) {
+        let pending = std::mem::take(&mut self.pending_lods);
+        for group in pending {
+            if group.levels.len() < 2 {
+                continue;
+            }
+            let mut levels = Vec::with_capacity(group.levels.len());
+            let mut has_nodes = false;
+            for level in group.levels {
+                let mut nodes = Vec::new();
+                for renderer in level.renderers {
+                    let Some((renderer_file, renderer_doc)) =
+                        self.world.resolve_ref(&group.file, &renderer)
+                    else {
+                        continue;
+                    };
+                    let key = (renderer_file, renderer_doc.file_id);
+                    if let Some(&node) = self.renderer_nodes.get(&key)
+                        && !nodes.contains(&node)
+                    {
+                        nodes.push(node);
+                    }
+                }
+                has_nodes |= !nodes.is_empty();
+                levels.push(json!({ "height": level.height, "nodes": nodes }));
+            }
+            if has_nodes {
+                self.lods
+                    .push(json!({ "node": group.node, "levels": levels }));
+            }
+        }
     }
 
     /// The materials a renderer names, as package material indices.

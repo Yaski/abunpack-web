@@ -83,6 +83,16 @@ export interface AnimationDef {
   unsupported?: string;
 }
 
+export interface LodLevelDef {
+  height?: number;
+  nodes: number[];
+}
+
+export interface LodGroupDef {
+  node: number;
+  levels: LodLevelDef[];
+}
+
 export interface SceneJSON {
   roots: number[];
   nodes: {
@@ -100,6 +110,7 @@ export interface SceneJSON {
   images: ImageDef[];
   skins: SkinDef[];
   animations: AnimationDef[];
+  lods?: LodGroupDef[];
   errors: string[];
 }
 
@@ -110,6 +121,10 @@ export interface BuiltScene {
   errors: string[];
   /** Primitives actually created; zero means the scene holds no geometry. */
   meshes: number;
+  /** Highest LOD level count in the hierarchy; 0 when there are no multi-level LOD groups. */
+  lodCount: number;
+  /** Shows only the renderers of the selected LOD level, clamping per group. */
+  setLod(level: number): void;
   bounds: THREE.Box3 | null;
   /** One material per package material, in the same order (the texture pass fills their maps). */
   materials: THREE.MeshStandardMaterial[];
@@ -236,6 +251,33 @@ export function buildScene(pkg: SceneJSON, bin: ArrayBuffer): BuiltScene {
   for (const index of pkg.roots) {
     root.add(objects[index]);
   }
+
+  // LOD groups: only the selected level's renderer nodes stay visible, and previews start on LOD 0.
+  const lodGroups = (pkg.lods ?? [])
+    .filter((group) => group.levels.length > 1)
+    .map((group) => ({
+      levels: group.levels,
+      nodes: new Set(group.levels.flatMap((level) => level.nodes)),
+    }));
+  const lodNodes = new Set<number>();
+  for (const group of lodGroups) {
+    for (const node of group.nodes) lodNodes.add(node);
+  }
+  const lodCount = lodGroups.reduce((max, group) => Math.max(max, group.levels.length), 0);
+  const setLod = (level: number) => {
+    if (lodCount <= 1) return;
+    const selected = Math.max(0, Math.min(Math.trunc(level), lodCount - 1));
+    const visible = new Set<number>();
+    for (const group of lodGroups) {
+      const active = group.levels[Math.min(selected, group.levels.length - 1)];
+      for (const node of active.nodes) visible.add(node);
+    }
+    for (const node of lodNodes) {
+      const object = objects[node];
+      if (object) object.visible = visible.has(node);
+    }
+  };
+  setLod(0);
 
   // Materials and their images are shared by every primitive that names them.
   const textures: THREE.Texture[] = [];
@@ -424,6 +466,8 @@ export function buildScene(pkg: SceneJSON, bin: ArrayBuffer): BuiltScene {
     unsupported,
     errors: pkg.errors ?? [],
     meshes,
+    lodCount,
+    setLod,
     bounds: bounds.isEmpty() ? null : bounds,
     materials,
     textures,

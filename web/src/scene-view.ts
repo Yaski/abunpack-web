@@ -27,6 +27,7 @@ export async function createSceneView(
   host: HTMLElement,
   bridge: Bridge,
   asset: Asset,
+  options: { controlsHost?: HTMLElement } = {},
 ): Promise<SceneView> {
   host.replaceChildren();
   const stage = document.createElement("div");
@@ -45,6 +46,35 @@ export async function createSceneView(
   const geometry = await bridge.scene(asset, false);
   const json = JSON.parse(geometry.json) as SceneJSON;
   const built = buildScene(json, geometry.bin);
+
+  let lodControls: HTMLElement | null = null;
+  if (built.lodCount > 1) {
+    const last = built.lodCount - 1;
+    lodControls = document.createElement("div");
+    lodControls.className = "controls scene-controls";
+    const wrapper = document.createElement("label");
+    wrapper.className = "field slider";
+    wrapper.append(document.createTextNode("lod"));
+    const input = document.createElement("input");
+    input.type = "range";
+    input.min = "0";
+    input.max = String(last);
+    input.step = "1";
+    input.value = "0";
+    input.setAttribute("aria-label", "LOD level");
+    const readout = document.createElement("span");
+    readout.className = "time";
+    const show = (level: number) => {
+      input.value = String(level);
+      readout.textContent = `${level} / ${last}`;
+      built.setLod(level);
+    };
+    input.addEventListener("input", () => show(Number(input.value)));
+    wrapper.append(input, readout);
+    lodControls.append(wrapper);
+    show(0);
+    (options.controlsHost ?? host).append(lodControls);
+  }
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -486,6 +516,7 @@ export async function createSceneView(
       renderer.clear();
       renderer.domElement.style.visibility = "hidden";
       renderer.domElement.remove();
+      lodControls?.remove();
       stage.remove();
       bar.remove();
       renderer.dispose();

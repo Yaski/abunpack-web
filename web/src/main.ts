@@ -128,6 +128,12 @@ function kindLabel(kind: AssetKind): string {
   }
 }
 
+/** The card badge: a Mesh is named Mesh, while a GameObject model root is named Model. */
+function cardLabel(asset: Asset): string {
+  if (asset.kind === "model") return asset.type === "Mesh" ? "Mesh" : "Model";
+  return kindLabel(asset.kind);
+}
+
 function setStatus(text: string): void {
   el.status.textContent = text;
 }
@@ -525,7 +531,7 @@ function attachPreview(
   thumb: ReturnType<typeof thumbBox>,
   compact = false,
 ): void {
-  const label = compact ? shortLabel(asset) : kindLabel(asset.kind);
+  const label = compact ? shortLabel(asset) : cardLabel(asset);
   const paint = (image: PreviewImage): void => {
     // A row or a table cell has room for a small frame or a word, not for a caption.
     if (!compact) {
@@ -557,12 +563,12 @@ function card(asset: Asset): HTMLElement {
   element.dataset.id = asset.id;
   element.tabIndex = 0;
   element.setAttribute("role", "button");
-  element.setAttribute("aria-label", `${asset.name} (${kindLabel(asset.kind)})`);
+  element.setAttribute("aria-label", `${asset.name} (${cardLabel(asset)})`);
 
   const thumb = thumbBox("card");
   const badge = document.createElement("span");
   badge.className = `badge kind-${asset.kind}`;
-  badge.textContent = kindLabel(asset.kind);
+  badge.textContent = cardLabel(asset);
 
   // The card is the preview: kind top-left, size top-right, name bottom-centre.
   const stored = asset.size ?? undefined;
@@ -593,7 +599,7 @@ function listRow(asset: Asset): HTMLElement {
   element.dataset.id = asset.id;
   element.tabIndex = 0;
   element.setAttribute("role", "button");
-  element.setAttribute("aria-label", `${asset.name} (${kindLabel(asset.kind)})`);
+  element.setAttribute("aria-label", `${asset.name} (${cardLabel(asset)})`);
 
   const thumb = thumbBox("mini");
   const name = document.createElement("div");
@@ -955,7 +961,9 @@ async function renderDetail(asset: Asset): Promise<void> {
       break;
     }
     case "model": {
-      const view = await createSceneView(el.detailBody, bridge, asset);
+      const view = await createSceneView(el.detailBody, bridge, asset, {
+        controlsHost: el.detailControls,
+      });
       state.view = view;
       el.detailSummary.textContent = view.summary();
       break;
