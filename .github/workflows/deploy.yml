@@ -4,8 +4,8 @@
 # "GitHub Actions". The site is then at https://<owner>.github.io/<repository>/.
 #
 # Unbound is not cloned as a submodule: its tree is several gigabytes of Unity test projects, and
-# only two crates are compiled here, so the pinned commit is fetched without blobs and sparse-checked
-# out to those crates (a few megabytes).
+# only the crates the module builds (and the edit script touches) are needed here, so the pinned
+# commit is fetched without blobs and sparse-checked out to those crates (a few megabytes).
 
 name: deploy
 
@@ -37,7 +37,7 @@ jobs:
           git init -q unbound
           git -C unbound remote add origin https://github.com/ShayperCool/unbound.git
           git -C unbound sparse-checkout init --cone
-          git -C unbound sparse-checkout set crates/unbound-bundle crates/unbound-yaml
+          git -C unbound sparse-checkout set crates/unbound-assets crates/unbound-bundle crates/unbound-yaml
           git -C unbound fetch --filter=blob:none --depth 1 origin "$sha"
           git -C unbound checkout -q FETCH_HEAD
           echo "unbound: $(git -C unbound rev-parse --short HEAD), $(du -sh unbound | cut -f1)"
