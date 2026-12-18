@@ -36,6 +36,8 @@ edit can be re-anchored in minutes. The tool never forces a change.
 | `lzma-rust2` | `unbound-bundle/src/bundle.rs`, `Cargo.toml` | The pure-Rust LZMA path decodes with `lzma-rust2` straight into the output slice: twice as fast as `lzma-rs`, and it can report progress every 4 MB. The desktop path (`native-lzma`, static liblzma) is untouched. |
 | `blob-writer` | `unbound-bundle/src/serialized.rs` | `Blob` makes the writer's schema inference non-exhaustive; a range is described as typeless raw data. The writer is not used by a page. |
 | `fsb5-imports` | `unbound-bundle/src/fsb5.rs` | Gate the imports the compiled-out Vorbis code leaves behind, so the build has no warnings. |
+| `crc-scratch-warning` | `unbound-bundle/src/bundle.rs` | Allow the unused `scratch` parameter on `CrcSpanSource::read_span`: the file arm that uses it is `#[cfg(unix)]`, so the WebAssembly and Windows builds would otherwise warn. |
+| `serialized-mesh-bundle` | `unbound-assets/src/lib.rs`, `serialized_mesh.rs` | Expose `unbound_assets::serialized_mesh::read_mesh` in the lightweight `bundle` build so the browser can decode `m_CompressedMesh` without pulling the desktop `full` C dependencies; the `SerializedMeshImporter` wrapper stays `full`-only. |
 
 `node tools/unbound_changes.mjs --list` prints the same list from the script itself; the script is
 the source of truth, this table is the intent.

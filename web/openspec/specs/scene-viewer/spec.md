@@ -44,9 +44,14 @@ material when no renderer does. A mesh carries no hierarchy, no skins and no ani
 - **WHEN** no renderer in the set uses the mesh
 - **THEN** the geometry is drawn with the default material and the view stays usable
 
+#### Scenario: A compressed mesh
+
+- **WHEN** a mesh stores its geometry in `m_CompressedMesh` instead of `m_VertexData`
+- **THEN** its vertices, normals, tangents, UVs, colours, skinning and triangles are decoded and shown
+
 #### Scenario: A mesh that cannot be decoded
 
-- **WHEN** the mesh is compressed (`m_CompressedMesh`) or has no triangles
+- **WHEN** the mesh has no triangles, corrupt compressed streams or no supported geometry
 - **THEN** the reason is shown in the view instead of an empty stage
 
 ### Requirement: Materials and textures SHALL be applied

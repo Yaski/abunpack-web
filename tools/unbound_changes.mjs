@@ -137,8 +137,8 @@ const CHANGES = [
       },
       {
         "path": "crates/unbound-bundle/src/serialized.rs",
-        "old": "        let mut r = Reader::new(slice);",
-        "new": "        let mut r = Reader::with(slice, o.offset);"
+        "old": "            .context(\"the object lies outside the file\")?;\n        let mut r = Reader::new(slice);",
+        "new": "            .context(\"the object lies outside the file\")?;\n        let mut r = Reader::with(slice, o.offset);"
       },
       {
         "path": "crates/unbound-bundle/src/serialized.rs",
@@ -161,8 +161,8 @@ const CHANGES = [
     "edits": [
       {
         "path": "crates/unbound-bundle/src/bundle.rs",
-        "old": "use crate::serialized::{External, SerializedFile};",
-        "new": "use crate::serialized::{External, Payload, SerializedFile};"
+        "old": "use crate::serialized::{External, SerializedFile, SerializedFileIndex};",
+        "new": "use crate::serialized::{External, Payload, SerializedFile, SerializedFileIndex};"
       },
       {
         "path": "crates/unbound-bundle/src/bundle.rs",
@@ -231,7 +231,7 @@ const CHANGES = [
       {
         "path": "crates/unbound-bundle/src/bundle.rs",
         "old": "    /// Opens a UnityFS archive from a borrowed byte slice.",
-        "new": "    /// [`Archive::open_bytes`], reporting `(done, total)` of the uncompressed bytes while\n    /// a block (an LZMA bundle is one big block) is decompressed.\n    pub fn open_bytes_with(\n        data: Vec<u8>,\n        crc: u32,\n        progress: &mut dyn FnMut(u64, u64),\n    ) -> Result<Self> {\n        let layout = Layout::read(&data)?;\n        let (_, total_uncompressed) = layout.validate(data.len() as u64)?;\n        let can_lazy = crc == 0\n            && total_uncompressed > LAZY_ARCHIVE_THRESHOLD\n            && layout\n                .blocks\n                .iter()\n                .all(|b| matches!(b.flags & 0x3f, 0 | 2 | 3));\n        if can_lazy {\n            let chunked =\n                ChunkedArchive::new(&layout, total_uncompressed, ChunkSource::Memory(data.into()));\n            // Nothing is decompressed yet: the blocks are read on demand.\n            progress(total_uncompressed, total_uncompressed);\n            return Ok(Self {\n                unity_version: layout.unity_version,\n                nodes: layout.nodes,\n                storage: ArchiveStorage::Chunked(chunked),\n            });\n        }\n        let stream = layout.content_with(&data, crc, progress)?;\n        Ok(Self {\n            unity_version: layout.unity_version,\n            nodes: layout.nodes,\n            storage: ArchiveStorage::Eager(stream.into()),\n        })\n    }\n\n    /// Opens a UnityFS archive from a borrowed byte slice."
+        "new": "    /// [`Archive::open_bytes`], reporting `(done, total)` of the uncompressed bytes while\n    /// a block (an LZMA bundle is one big block) is decompressed.\n    pub fn open_bytes_with(\n        data: Vec<u8>,\n        crc: u32,\n        progress: &mut dyn FnMut(u64, u64),\n    ) -> Result<Self> {\n        let layout = Layout::read(&data)?;\n        let (_, total_uncompressed) = layout.validate(data.len() as u64)?;\n        let can_lazy = crc == 0\n            && total_uncompressed > LAZY_ARCHIVE_THRESHOLD\n            && layout\n                .blocks\n                .iter()\n                .all(|b| matches!(b.flags & 0x3f, 0 | 2 | 3));\n        if can_lazy {\n            let chunked =\n                ChunkedArchive::new(&layout, total_uncompressed, ChunkSource::Memory(data.into()));\n            // Nothing is decompressed yet: the blocks are read on demand.\n            progress(total_uncompressed, total_uncompressed);\n            return Ok(Self::with_storage(\n                layout.unity_version,\n                layout.nodes,\n                ArchiveStorage::Chunked(chunked),\n            ));\n        }\n        let stream = layout.content_with(&data, crc, progress)?;\n        Ok(Self::with_storage(\n            layout.unity_version,\n            layout.nodes,\n            ArchiveStorage::Eager(stream),\n        ))\n    }\n\n    /// Opens a UnityFS archive from a borrowed byte slice."
       }
     ],
     "appends": []
@@ -284,6 +284,49 @@ const CHANGES = [
         "path": "crates/unbound-bundle/src/fsb5.rs",
         "old": "use std::sync::{Arc, Mutex, OnceLock};",
         "new": "#[cfg(not(target_family = \"wasm\"))]\nuse std::sync::{Arc, Mutex, OnceLock};"
+      }
+    ],
+    "appends": []
+  },
+  {
+    "id": "serialized-mesh-bundle",
+    "title": "the serialized mesh decoder is available in the bundle build",
+    "why": "The browser decodes `m_CompressedMesh` through `unbound_assets::serialized_mesh::read_mesh`, but the module is gated behind `full`, which pulls the desktop C dependencies. Under `bundle` only the `SerializedMeshImporter` wrapper needs `Importer` and `SerializedFile`, so the decoder is exposed for both and the wrapper stays `full`-only.",
+    "marker": "#[cfg(any(feature = \"full\", feature = \"bundle\"))]\npub mod serialized_mesh;",
+    "edits": [
+      {
+        "path": "crates/unbound-assets/src/lib.rs",
+        "old": "#[cfg(feature = \"full\")]\npub mod serialized_mesh;",
+        "new": "#[cfg(any(feature = \"full\", feature = \"bundle\"))]\npub mod serialized_mesh;"
+      },
+      {
+        "path": "crates/unbound-assets/src/serialized_mesh.rs",
+        "old": "use crate::{Importer, serialized::SerializedFile};\nuse anyhow::{Context, Result, bail};\nuse serde::{Deserialize, Serialize};\nuse std::path::Path;\nuse unbound_yaml::Value;",
+        "new": "#[cfg(feature = \"full\")]\nuse crate::serialized::SerializedFile;\n#[cfg(feature = \"full\")]\nuse crate::Importer;\nuse anyhow::{Context, Result, bail};\nuse serde::{Deserialize, Serialize};\n#[cfg(feature = \"full\")]\nuse std::path::Path;\nuse unbound_yaml::Value;"
+      },
+      {
+        "path": "crates/unbound-assets/src/serialized_mesh.rs",
+        "old": "/// The mesh `path_id` of a serialized file.\npub struct SerializedMeshImporter {",
+        "new": "/// The mesh `path_id` of a serialized file.\n#[cfg(feature = \"full\")]\npub struct SerializedMeshImporter {"
+      },
+      {
+        "path": "crates/unbound-assets/src/serialized_mesh.rs",
+        "old": "impl Importer for SerializedMeshImporter {",
+        "new": "#[cfg(feature = \"full\")]\nimpl Importer for SerializedMeshImporter {"
+      }
+    ],
+    "appends": []
+  },
+  {
+    "id": "crc-scratch-warning",
+    "title": "the CRC verification scratch buffer does not warn off Unix",
+    "why": "`CrcSpanSource::read_span` uses its `scratch` buffer only in the `#[cfg(unix)]` file arm, so the WebAssembly and Windows builds warn that the parameter is unused. Upstream code is left intact; only the lint is allowed on that function.",
+    "marker": "// abunpack-web: the WebAssembly build has no Unix file arm",
+    "edits": [
+      {
+        "path": "crates/unbound-bundle/src/bundle.rs",
+        "old": "impl CrcSpanSource<'_> {\n    fn read_span<'s>(&'s self, rel: u64, len: usize, scratch: &'s mut Vec<u8>) -> Result<&'s [u8]> {",
+        "new": "impl CrcSpanSource<'_> {\n    // abunpack-web: the WebAssembly build has no Unix file arm, so `scratch` is unused there.\n    #[allow(unused_variables)]\n    fn read_span<'s>(&'s self, rel: u64, len: usize, scratch: &'s mut Vec<u8>) -> Result<&'s [u8]> {"
       }
     ],
     "appends": []

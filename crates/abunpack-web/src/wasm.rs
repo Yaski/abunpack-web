@@ -734,9 +734,13 @@ fn mesh_counts(body: &Value) -> Option<(usize, usize)> {
             .unwrap_or(0)
             .max(0) as usize
     };
-    let vertices = number(body.get("m_VertexData"), "m_VertexCount");
-    // A compressed mesh keeps a triangle count in `m_CompressedMesh.m_Triangles.m_NumItems`.
     let compressed = body.get("m_CompressedMesh");
+    let mut vertices = number(body.get("m_VertexData"), "m_VertexCount");
+    if vertices == 0 {
+        // A compressed mesh stores x, y, z components of every vertex in `m_Vertices`.
+        vertices = number(compressed.and_then(|c| c.get("m_Vertices")), "m_NumItems") / 3;
+    }
+    // A compressed mesh keeps a triangle count in `m_CompressedMesh.m_Triangles.m_NumItems`.
     let mut indices = number(compressed.and_then(|c| c.get("m_Triangles")), "m_NumItems");
     if indices == 0 {
         // Otherwise the submeshes say how many indices they draw (triangles only).

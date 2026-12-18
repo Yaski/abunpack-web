@@ -18,5 +18,6 @@ js-sys = "0.3"
 
 # The UnityFS / SerializedFile readers come from Unbound, checked out as the `unbound/`
 # submodule: this crate holds only what the browser needs on top of them.
+unbound-assets = { path = "../../unbound/crates/unbound-assets", default-features = false, features = ["bundle"] }
 unbound-bundle = { path = "../../unbound/crates/unbound-bundle" }
 unbound-yaml = { path = "../../unbound/crates/unbound-yaml" }

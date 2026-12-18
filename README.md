@@ -129,10 +129,6 @@ whether the submodule is in the state the project expects.
   this project deliberately compiles no C for the web. The player names the codec, rate, channels and
   duration instead of playing silence. Opus, XMA, ATRAC9, CELT and the other FMOD codecs are in the
   same position.
-- **Mesh compression** (`m_CompressedMesh`) is a limitation of Unbound, not of this page: the archive
-  reader does not decode Unity's compressed-mesh bitstreams yet, so such a model shows the reason
-  instead of geometry. This bullet goes away once Unbound supports it — the page needs no change for
-  that, it already draws whatever geometry the reader returns.
 - **Muscle/legacy animation clips** are reported as unsupported.
 - Custom shaders, lightmaps and post-processing are not reproduced; materials are drawn as PBR from
   the document's factors and maps.

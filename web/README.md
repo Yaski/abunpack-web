@@ -82,8 +82,8 @@ npx @fission-ai/openspec validate --all       # check before committing
   viewer reads exactly the level or vertex range it asks for.
 - **Nothing is converted at open.** Block-compressed textures stay compressed until a level is shown,
   so a DXT1 atlas costs a quarter of its RGBA copy until decoded.
-- **Failures are visible.** A compressed mesh (which Unbound cannot decode yet), an unknown texture
-  format or a Vorbis clip shows up in the status and on the card, just like in a desktop tool.
+- **Failures are visible.** An unknown texture format or a Vorbis clip shows up in the status and on
+  the card, just like in a desktop tool.
 
 The UI itself — catalog, layouts, filters, previews, the five viewers — is described in
 `openspec/specs/` and in the header comments of the modules above.

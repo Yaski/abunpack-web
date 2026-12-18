@@ -108,8 +108,8 @@ fn payload(value: Option<&Value>, source: Option<&Source>, what: &str) -> Result
 
 /// The bytes a mesh's geometry takes: vertex data plus the index buffer, inline or streamed.
 ///
-/// `None` for a compressed mesh (its quantized data is not read) and for a document whose bytes are
-/// not available.
+/// `None` for a compressed mesh (whose decoded size is not known from the header alone) and for a
+/// document whose bytes are not available.
 pub fn storage_bytes(body: &Value) -> Option<usize> {
     if integer_of(body, "m_MeshCompression") != 0 {
         return None;
@@ -162,18 +162,129 @@ pub fn decode_from(body: &Value, source: &Source) -> Result<Vertices> {
     decode_with(body, Some(source), UvOrigin::BottomLeft)
 }
 
+fn encode_hex(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &byte in bytes {
+        out.push(DIGITS[(byte >> 4) as usize] as char);
+        out.push(DIGITS[(byte & 0x0f) as usize] as char);
+    }
+    out
+}
+
+/// Replaces every `Value::Blob` with the hexadecimal scalar Unbound's mesh decoder expects.
+fn materialize_blobs(value: &mut Value, source: Option<&Source>) -> Result<()> {
+    match value {
+        Value::Blob { offset, length } => {
+            let bytes = if *length == 0 {
+                Vec::new()
+            } else {
+                let source =
+                    source.context("a compressed mesh payload needs the bundle's bytes")?;
+                (source.read)(source.node, *offset, *length)
+                    .context("a compressed mesh payload is not in the serialized file")?
+            };
+            *value = Value::Scalar(encode_hex(&bytes));
+        }
+        Value::Seq(items) => {
+            for item in items {
+                materialize_blobs(item, source)?;
+            }
+        }
+        Value::Map(map) => {
+            for (_, item) in &mut map.0 {
+                materialize_blobs(item, source)?;
+            }
+        }
+        Value::Null | Value::Scalar(_) => {}
+    }
+    Ok(())
+}
+
+/// A mesh whose Model Importer "Mesh Compression" stores vertices as quantized bitstreams in
+/// `m_CompressedMesh`; `m_VertexData` is then empty. Unbound decodes the packed streams; this
+/// translates the result into the page's frame and vertex layout.
+fn decode_compressed(
+    body: &Value,
+    source: Option<&Source>,
+    uv_origin: UvOrigin,
+) -> Result<Vertices> {
+    let mut materialized = body.clone();
+    materialize_blobs(&mut materialized, source)?;
+    let mesh = unbound_assets::serialized_mesh::read_mesh(&materialized)
+        .context("decoding Unity's compressed mesh streams")?;
+    let mut vertices = Vertices {
+        positions: Vec::new(),
+        normals: Vec::new(),
+        tangents: Vec::new(),
+        colors: Vec::new(),
+        uv: std::array::from_fn(|_| Vec::new()),
+        joints: Vec::new(),
+        weights: Vec::new(),
+        indices: mesh.indices,
+        runs: Vec::new(),
+    };
+    for position in &mesh.positions {
+        vertices
+            .positions
+            .extend_from_slice(&[position[0], position[1], -position[2]]);
+    }
+    for normal in &mesh.normals {
+        vertices
+            .normals
+            .extend_from_slice(&[normal[0], normal[1], -normal[2]]);
+    }
+    for tangent in &mesh.tangents {
+        vertices.tangents.extend_from_slice(&[
+            tangent[0],
+            tangent[1],
+            -tangent[2],
+            -tangent[3],
+        ]);
+    }
+    for color in &mesh.colors {
+        vertices.colors.extend_from_slice(color);
+    }
+    for (channel, uvs) in mesh.uvs.iter().take(4).enumerate() {
+        for value in uvs {
+            let v = match uv_origin {
+                UvOrigin::TopLeft => 1.0 - value[1],
+                UvOrigin::BottomLeft => value[1],
+            };
+            vertices.uv[channel].extend_from_slice(&[value[0], v]);
+        }
+    }
+    for (weights, bones) in mesh.bone_weights.iter().zip(&mesh.bone_indices) {
+        vertices.weights.extend_from_slice(weights);
+        vertices.joints.extend_from_slice(&[
+            bones[0] as u16,
+            bones[1] as u16,
+            bones[2] as u16,
+            bones[3] as u16,
+        ]);
+    }
+    for [first, count, base, topology] in mesh.submeshes {
+        if topology != 0 {
+            continue;
+        }
+        let first = first.max(0) as usize;
+        let first = first.min(vertices.indices.len());
+        let count = (count.max(0) as usize).min(vertices.indices.len() - first) / 3 * 3;
+        if count == 0 {
+            continue;
+        }
+        vertices.runs.push((first, count, base));
+    }
+    if vertices.runs.is_empty() && !vertices.indices.is_empty() {
+        let count = vertices.indices.len() / 3 * 3;
+        vertices.runs.push((0, count, 0));
+    }
+    Ok(vertices)
+}
+
 fn decode_with(body: &Value, source: Option<&Source>, uv_origin: UvOrigin) -> Result<Vertices> {
-    // Unity's Model Importer "Mesh Compression" stores the vertices as quantized bitstreams in
-    // `m_CompressedMesh`; `m_VertexData` is then empty. Unbound does not decode those bitstreams
-    // yet, so this project cannot either: the mesh is reported with its level instead of written
-    // empty. When Unbound gains it, the geometry arrives through the same documents and nothing
-    // here has to change.
-    let compression = integer_of(body, "m_MeshCompression");
-    if compression != 0 {
-        anyhow::bail!(
-            "the mesh is stored with Unity's Mesh Compression (level {compression}); its quantized \
-             data in m_CompressedMesh is not decoded"
-        );
+    if integer_of(body, "m_MeshCompression") != 0 {
+        return decode_compressed(body, source, uv_origin);
     }
     let vertex_data = body
         .get("m_VertexData")
@@ -448,5 +559,65 @@ mod tests {
         // glTF measures v from the top of an unflipped image.
         let gltf = decode(&body).unwrap();
         assert_eq!(gltf.uv[0], vec![0.25, 0.25]);
+    }
+
+    #[test]
+    fn compressed_mesh_decodes_blob_payloads() {
+        // Three vertices (-1,-1,-1), (1,-1,-1), (-1,1,-1) packed as 8-bit coordinates, and the
+        // triangle [0, 1, 2] packed as three 2-bit indices (0x24).
+        let bytes = vec![0, 0, 0, 255, 0, 0, 0, 255, 0, 0x24];
+        let body = map(vec![
+            ("m_Name", scalar("CompressedTri")),
+            ("m_MeshCompression", scalar("2")),
+            ("m_IsReadable", scalar("1")),
+            ("m_IndexFormat", scalar("0")),
+            ("m_IndexBuffer", Value::Scalar(String::new())),
+            (
+                "m_SubMeshes",
+                Value::Seq(vec![map(vec![
+                    ("firstByte", scalar("0")),
+                    ("indexCount", scalar("3")),
+                    ("baseVertex", scalar("0")),
+                    ("topology", scalar("0")),
+                ])]),
+            ),
+            (
+                "m_CompressedMesh",
+                map(vec![
+                    (
+                        "m_Vertices",
+                        map(vec![
+                            ("m_NumItems", scalar("9")),
+                            ("m_Range", scalar("2")),
+                            ("m_Start", scalar("-1")),
+                            ("m_Data", Value::Blob { offset: 0, length: 9 }),
+                            ("m_BitSize", scalar("8")),
+                        ]),
+                    ),
+                    (
+                        "m_Triangles",
+                        map(vec![
+                            ("m_NumItems", scalar("3")),
+                            ("m_Data", Value::Blob { offset: 9, length: 1 }),
+                            ("m_BitSize", scalar("2")),
+                        ]),
+                    ),
+                ]),
+            ),
+        ]);
+        let read = |_: &str, offset: usize, size: usize| {
+            Some(bytes.get(offset..offset + size)?.to_vec())
+        };
+        let source = Source {
+            node: "mesh",
+            read: &read,
+        };
+        let page = decode_from(&body, &source).unwrap();
+        assert_eq!(
+            page.positions,
+            vec![-1.0, -1.0, 1.0, 1.0, -1.0, 1.0, -1.0, 1.0, 1.0]
+        );
+        assert_eq!(page.indices, vec![0, 1, 2]);
+        assert_eq!(page.runs, vec![(0, 3, 0)]);
     }
 }

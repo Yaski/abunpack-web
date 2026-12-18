@@ -9,6 +9,7 @@ dependencies = [
  "anyhow",
  "js-sys",
  "serde_json",
+ "unbound-assets",
  "unbound-bundle",
  "unbound-yaml",
  "wasm-bindgen",
@@ -19,6 +20,12 @@ name = "anyhow"
 version = "1.0.105"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
+
+[[package]]
+name = "bcdec_rs"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d521509f38a9ab0fce76656a0416161ee5d42c1eab6672b958391e2ac7a0e31"
 
 [[package]]
 name = "block-buffer"
@@ -415,6 +422,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "ttf-parser"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
+
+[[package]]
 name = "twox-hash"
 version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -427,10 +440,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
-name = "unbound-bundle"
-version = "6.0.3"
+name = "unbound-assets"
+version = "6.0.4"
 dependencies = [
  "anyhow",
+ "cc",
+ "crc32fast",
+ "lz4_flex",
+ "lzma-rs",
+ "serde",
+ "serde_json",
+ "texture2ddecoder",
+ "unbound-bundle",
+ "unbound-yaml",
+]
+
+[[package]]
+name = "unbound-bundle"
+version = "6.0.4"
+dependencies = [
+ "anyhow",
+ "bcdec_rs",
  "cc",
  "crc32fast",
  "lz4_flex",
@@ -439,12 +469,13 @@ dependencies = [
  "serde",
  "serde_json",
  "texture2ddecoder",
+ "ttf-parser",
  "unbound-yaml",
 ]
 
 [[package]]
 name = "unbound-yaml"
-version = "6.0.3"
+version = "6.0.4"
 dependencies = [
  "anyhow",
  "rayon",
